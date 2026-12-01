@@ -241,7 +241,8 @@ describe("Heartbeat pre-merging", () => {
         // and nearly every sample became its own request.
         for (const commitInterval of [3_000_000, 2_147_484, Infinity, NaN]) {
             assert.throws(
-                () => new HeartbeatBuffer(client, "test", 5, { commitInterval }),
+                () =>
+                    new HeartbeatBuffer(client, "test", 5, { commitInterval }),
                 /commitInterval must be a positive number of seconds/,
                 `commitInterval=${commitInterval} should be rejected`,
             );
