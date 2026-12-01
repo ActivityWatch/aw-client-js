@@ -235,6 +235,26 @@ describe("Heartbeat pre-merging", () => {
         await buffer.flush();
     });
 
+    it("rejects a commitInterval larger than setTimeout can represent", () => {
+        // Regression: an interval above 2**31-1 ms is clamped to 1 ms by the
+        // runtime, so a "rarely flush" interval fired after the first sample
+        // and nearly every sample became its own request.
+        for (const commitInterval of [3_000_000, 2_147_484, Infinity, NaN]) {
+            assert.throws(
+                () => new HeartbeatBuffer(client, "test", 5, { commitInterval }),
+                /commitInterval must be a positive number of seconds/,
+                `commitInterval=${commitInterval} should be rejected`,
+            );
+        }
+    });
+
+    it("accepts the largest commitInterval setTimeout can represent", () => {
+        const buffer = new HeartbeatBuffer(client, "test", 5, {
+            commitInterval: 2_147_483.647,
+        });
+        assert.ok(buffer instanceof HeartbeatBuffer);
+    });
+
     it("isolates independent bucket buffers", async () => {
         const first = new HeartbeatBuffer(client, "first", 5);
         const second = new HeartbeatBuffer(client, "second", 5);

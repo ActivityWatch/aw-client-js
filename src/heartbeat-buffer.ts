@@ -1,5 +1,13 @@
 import type { AWClient, IEvent } from "./aw-client";
 
+/**
+ * Largest delay setTimeout accepts. Runtimes store the delay as a signed
+ * 32-bit integer, so anything above this is clamped to 1 ms (and Node emits a
+ * TimeoutOverflowWarning) — which would turn a "rarely flush" interval into a
+ * flush after the first sample.
+ */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
 interface HeartbeatBufferOptions {
     /** Maximum buffering time, in seconds. Defaults to 10. */
     commitInterval?: number;
@@ -22,9 +30,13 @@ export class HeartbeatBuffer {
         options: HeartbeatBufferOptions = {},
     ) {
         this.commitInterval = options.commitInterval ?? 10;
-        if (!Number.isFinite(this.commitInterval) || this.commitInterval <= 0) {
+        if (
+            !Number.isFinite(this.commitInterval) ||
+            this.commitInterval <= 0 ||
+            this.commitInterval * 1000 > MAX_TIMEOUT_MS
+        ) {
             throw new Error(
-                "commitInterval must be a positive number of seconds",
+                `commitInterval must be a positive number of seconds no larger than ${MAX_TIMEOUT_MS / 1000}`,
             );
         }
         this.onError = options.onError ?? console.error;

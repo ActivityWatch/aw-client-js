@@ -86,19 +86,27 @@ calls keep their existing immediate behavior.
 
 ```javascript
 const { AWClient, HeartbeatBuffer } = require('aw-client');
-const client = new AWClient('my-watcher');
-const buffer = new HeartbeatBuffer(client, 'my-bucket', 5, {
-    commitInterval: 10, // maximum buffering time in seconds
-    onError: console.error,
-});
 
-// Call for each observed sample; this snapshots and buffers without blocking.
-buffer.heartbeat({ timestamp: new Date(), duration: 0, data: { app: 'Editor' } });
-// ...more samples from the same watcher...
+async function main() {
+    const client = new AWClient('my-watcher');
+    const buffer = new HeartbeatBuffer(client, 'my-bucket', 5, {
+        commitInterval: 10, // maximum buffering time in seconds
+        onError: console.error,
+    });
 
-// Await delivery of pending and outstanding requests before stopping the watcher.
-await buffer.flush();
+    // Call for each observed sample; this snapshots and buffers without blocking.
+    buffer.heartbeat({ timestamp: new Date(), duration: 0, data: { app: 'Editor' } });
+    // ...more samples from the same watcher...
+
+    // Await delivery of pending and outstanding requests before stopping the watcher.
+    await buffer.flush();
+}
+
+main();
 ```
+
+`commitInterval` is in seconds and must not exceed `2147483.647`, the largest
+delay `setTimeout` can represent.
 
 Use one buffer per bucket. Data must match exactly (property order does not
 matter), and a new timestamp must fall between the pending sample's start and
