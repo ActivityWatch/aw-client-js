@@ -100,6 +100,32 @@ describe("Heartbeat pre-merging", () => {
         await buffer.flush();
     });
 
+    it("drains a sample that arrives while flush is awaiting", async () => {
+        // Regression: flush() used to snapshot inFlight once, so a sample that
+        // arrived mid-flush stayed pending and was lost if the caller exited
+        // right after flush() (the documented shutdown pattern).
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        let calls = 0;
+        global.fetch = (async (_url, init) => {
+            sent.push(JSON.parse(init!.body as string));
+            calls++;
+            if (calls === 1) await gate;
+            return new Response(init!.body as string, { status: 200 });
+        }) as typeof fetch;
+
+        const buffer = new HeartbeatBuffer(client, "test", 5, {
+            commitInterval: 60,
+        });
+        buffer.heartbeat(sample(0));
+        const flush = buffer.flush();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        buffer.heartbeat(sample(100));
+        release();
+        await flush;
+        assert.equal(sent.length, 2);
+    });
+
     it("reports transport failures to flush and the background error handler", async () => {
         const failure = new Error("offline");
         const errors: unknown[] = [];

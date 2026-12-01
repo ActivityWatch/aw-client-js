@@ -67,14 +67,23 @@ export class HeartbeatBuffer {
         );
     }
 
-    /** Send pending data and wait for all currently outstanding sends. */
+    /**
+     * Send pending data and wait for every outstanding send.
+     *
+     * Repeats until nothing is pending and no request is in flight: a sample
+     * that arrives (or a timer that fires) while this is awaiting must not be
+     * left behind, or a `flush()`-then-exit shutdown would drop it.
+     */
     public async flush(): Promise<void> {
-        this.sendPending();
-        const settled = await Promise.allSettled([...this.inFlight]);
-        const first = settled.find(
-            (r): r is PromiseRejectedResult => r.status === "rejected",
-        );
-        if (first) throw first.reason;
+        for (;;) {
+            this.sendPending();
+            const settled = await Promise.allSettled([...this.inFlight]);
+            const first = settled.find(
+                (r): r is PromiseRejectedResult => r.status === "rejected",
+            );
+            if (first) throw first.reason;
+            if (!this.pending && this.inFlight.size === 0) return;
+        }
     }
 
     private sendPending(): void {
