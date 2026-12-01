@@ -64,6 +64,37 @@ describe("Heartbeat pre-merging", () => {
         assert.equal(sent.length, 3);
     });
 
+    it("does not merge samples whose keys differ but whose values are undefined", async () => {
+        const buffer = new HeartbeatBuffer(client, "test", 5);
+        buffer.heartbeat(sample(0, { title: undefined } as any));
+        buffer.heartbeat(sample(1, { url: "x" } as any));
+        await buffer.flush();
+        assert.equal(sent.length, 2);
+    });
+
+    it("survives an onError handler that throws", async () => {
+        const failure = new Error("offline");
+        global.fetch = async () => {
+            throw failure;
+        };
+        const unhandled: unknown[] = [];
+        const listener = (reason: unknown) => unhandled.push(reason);
+        process.on("unhandledRejection", listener);
+        try {
+            const buffer = new HeartbeatBuffer(client, "test", 5, {
+                onError: () => {
+                    throw new Error("handler bug");
+                },
+            });
+            buffer.heartbeat(sample(0));
+            await assert.rejects(buffer.flush(), (error) => error === failure);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        } finally {
+            process.off("unhandledRejection", listener);
+        }
+        assert.deepEqual(unhandled, []);
+    });
+
     it("includes the pulsetime boundary and never shortens overlapping samples", async () => {
         const buffer = new HeartbeatBuffer(client, "test", 5);
         buffer.heartbeat(sample(0, { label: "same" }, 10));

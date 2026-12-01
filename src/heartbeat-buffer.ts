@@ -59,7 +59,13 @@ export class HeartbeatBuffer {
             const keys = Object.keys(previous.data);
             const sameData =
                 keys.length === Object.keys(sample.data).length &&
-                keys.every((key) => previous.data[key] === sample.data[key]);
+                keys.every(
+                    (key) =>
+                        Object.prototype.hasOwnProperty.call(
+                            sample.data,
+                            key,
+                        ) && previous.data[key] === sample.data[key],
+                );
             if (
                 sameData &&
                 duration >= 0 &&
@@ -127,7 +133,11 @@ export class HeartbeatBuffer {
             () => this.inFlight.delete(request),
             (error) => {
                 this.inFlight.delete(request);
-                this.onError(error);
+                try {
+                    this.onError(error);
+                } catch {
+                    // A throwing handler must not become an unhandled rejection.
+                }
             },
         );
     }
