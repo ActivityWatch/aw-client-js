@@ -75,14 +75,22 @@ export class HeartbeatBuffer {
      * left behind, or a `flush()`-then-exit shutdown would drop it.
      */
     public async flush(): Promise<void> {
+        let firstError: unknown;
         for (;;) {
             this.sendPending();
             const settled = await Promise.allSettled([...this.inFlight]);
-            const first = settled.find(
+            const rejected = settled.find(
                 (r): r is PromiseRejectedResult => r.status === "rejected",
             );
-            if (first) throw first.reason;
-            if (!this.pending && this.inFlight.size === 0) return;
+            // Keep draining on failure: a sample that arrived mid-flush must
+            // not be dropped just because an earlier request failed.
+            if (rejected && firstError === undefined) {
+                firstError = rejected.reason;
+            }
+            if (!this.pending && this.inFlight.size === 0) {
+                if (firstError !== undefined) throw firstError;
+                return;
+            }
         }
     }
 

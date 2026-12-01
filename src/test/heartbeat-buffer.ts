@@ -126,6 +126,37 @@ describe("Heartbeat pre-merging", () => {
         assert.equal(sent.length, 2);
     });
 
+    it("drains a mid-flush sample before reporting an earlier failure", async () => {
+        // flush() must not abandon queued samples just because an earlier
+        // request failed; it drains everything, then throws the first error.
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        let calls = 0;
+        global.fetch = (async (_url, init) => {
+            sent.push(JSON.parse(init!.body as string));
+            calls++;
+            if (calls === 1) {
+                await gate;
+                throw new Error("offline");
+            }
+            return new Response(init!.body as string, { status: 200 });
+        }) as typeof fetch;
+
+        const buffer = new HeartbeatBuffer(client, "test", 5, {
+            commitInterval: 60,
+            onError: () => {
+                // expected in this test
+            },
+        });
+        buffer.heartbeat(sample(0));
+        const flush = buffer.flush();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        buffer.heartbeat(sample(100));
+        release();
+        await assert.rejects(flush, /offline/);
+        assert.equal(sent.length, 2);
+    });
+
     it("reports transport failures to flush and the background error handler", async () => {
         const failure = new Error("offline");
         const errors: unknown[] = [];
