@@ -77,6 +77,10 @@ export class HeartbeatBuffer {
             () => this.sendPending(),
             this.commitInterval * 1000,
         );
+        // Do not keep the process alive for a pending flush: a watcher that
+        // exits without flush() would otherwise wait out the whole interval
+        // (up to ~24.8 days). Browsers have no unref, hence the optional call.
+        (this.timer as { unref?: () => void }).unref?.();
     }
 
     /**
