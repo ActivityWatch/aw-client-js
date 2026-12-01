@@ -93,8 +93,11 @@ describe("Heartbeat pre-merging", () => {
         });
         buffer.heartbeat(sample(0));
         await new Promise((resolve) => setTimeout(resolve, 30));
-        await buffer.flush();
+        // Assert before flush(): flush() sends any pending sample
+        // unconditionally, so a broken or unarmed commit timer would still
+        // produce exactly one request and the test would pass.
         assert.equal(sent.length, 1);
+        await buffer.flush();
     });
 
     it("reports transport failures to flush and the background error handler", async () => {
